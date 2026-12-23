@@ -1,62 +1,49 @@
-import math
-import os
+import streamlit as st
+import pandas as pd
 import pickle
 from pathlib import Path
 
-import pandas as pd
-from flask import Flask, render_template, request
+st.set_page_config(page_title="House Price Prediction", page_icon="🏠")
 
-app = Flask(__name__)
+st.title("🏠 House Price Prediction")
+st.write("Enter the house details below to predict its price.")
 
-# Load the trained model once, when the app starts
-MODEL_PATH = Path(__file__).parent / "linear.pkl"
-with open(MODEL_PATH, "rb") as f:
-    model = pickle.load(f)
+# Load the trained Linear Regression model
+model_path = Path(__file__).parent / "linear.pkl"
 
-# name must match the model's column names exactly.
-# min/max are typical values for this kind of data: change them to match yours.
-FIELDS = [
-    {"name": "Square_Footage", "label": "Square footage", "hint": "sq ft", "min": 500, "max": 5000, "step": 1, "default": 2000},
-    {"name": "Num_Bedrooms", "label": "Bedrooms", "hint": "count", "min": 1, "max": 5, "step": 1, "default": 3},
-    {"name": "Num_Bathrooms", "label": "Bathrooms", "hint": "count", "min": 1, "max": 3, "step": 1, "default": 2},
-    {"name": "Year_Built", "label": "Year built", "hint": "year", "min": 1950, "max": 2022, "step": 1, "default": 2000},
-    {"name": "Lot_Size", "label": "Lot size", "hint": "acres", "min": 0.1, "max": 5, "step": "any", "default": 1.5},
-    {"name": "Garage_Size", "label": "Garage size", "hint": "cars", "min": 0, "max": 2, "step": 1, "default": 1},
-    {"name": "Neighborhood_Quality", "label": "Neighborhood quality", "hint": "1 to 10", "min": 1, "max": 10, "step": 1, "default": 5},
-]
+try:
+    with open(model_path, "rb") as file:
+        model = pickle.load(file)
+except FileNotFoundError:
+    st.error("linear.pkl file not found. Keep linear.pkl in the same folder as app.py.")
+    st.stop()
+except Exception as error:
+    st.error(f"Could not load the model: {error}")
+    st.stop()
 
+st.subheader("Enter House Details")
 
-@app.route("/", methods=["GET", "POST"])
-def home():
-    values = {f["name"]: f["default"] for f in FIELDS}
-    prediction = error = None
+square_footage = st.number_input("Square Footage", min_value=0.0, value=1500.0)
+num_bedrooms = st.number_input("Number of Bedrooms", min_value=0, value=3, step=1)
+num_bathrooms = st.number_input("Number of Bathrooms", min_value=0.0, value=2.0, step=0.5)
+year_built = st.number_input("Year Built", min_value=1800, max_value=2100, value=2010, step=1)
+lot_size = st.number_input("Lot Size", min_value=0.0, value=5000.0)
+garage_size = st.number_input("Garage Size", min_value=0.0, value=2.0)
+neighborhood_quality = st.number_input("Neighborhood Quality", min_value=0.0, value=5.0)
 
-    if request.method == "POST":
-        try:
-            row = {}
-            for field in FIELDS:
-                name = field["name"]
-                values[name] = request.form.get(name, "").strip()
-                try:
-                    number = float(values[name])
-                except ValueError:
-                    raise ValueError(f"Enter a number for {field['label']}.")
-                if not math.isfinite(number) or not field["min"] <= number <= field["max"]:
-                    raise ValueError(
-                        f"{field['label']} must be between {field['min']} and {field['max']}."
-                    )
-                row[name] = number
+if st.button("Predict House Price"):
+    input_data = pd.DataFrame([{
+        "Square_Footage": square_footage,
+        "Num_Bedrooms": num_bedrooms,
+        "Num_Bathrooms": num_bathrooms,
+        "Year_Built": year_built,
+        "Lot_Size": lot_size,
+        "Garage_Size": garage_size,
+        "Neighborhood_Quality": neighborhood_quality
+    }])
 
-            data = pd.DataFrame([row], columns=model.feature_names_in_)
-            price = float(model.predict(data)[0])
-            prediction = f"${max(price, 0):,.0f}"
-        except ValueError as exc:
-            error = str(exc)
-
-    return render_template(
-        "index.html", fields=FIELDS, values=values, prediction=prediction, error=error
-    )
-
-
-if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
+    try:
+        prediction = model.predict(input_data)[0]
+        st.success(f"Predicted House Price: {prediction:,.2f}")
+    except Exception as error:
+        st.error(f"Prediction failed: {error}")
