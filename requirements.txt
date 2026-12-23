@@ -1,6 +1,4 @@
-Flask
-gunicorn
-numpy
+streamlit
 pandas
-scipy
+numpy
 scikit-learn
